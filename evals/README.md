@@ -124,3 +124,40 @@ python -m evals.build_tasks   # -> evals/tasks.jsonl (15 tasks)
 Introspect it, add its labels alongside `vibeshop` in `labels.py` (or a sibling
 module), and it drops straight into the scorer, the environment, and the task
 set. The harness is fixture-agnostic; only the answer key is per-DB.
+
+## Run SQLite reference queries (Spider and BIRD)
+
+From the repository root, install `pip install -r requirements.txt` and run:
+
+```sh
+python -m evals.sql_benchmarks spider --limit 10
+python -m evals.sql_benchmarks bird --prepare-only
+python -m evals.sql_benchmarks bird --workers 4
+```
+
+These commands check **reference SQL execution**, not model accuracy. No Claude,
+Docker or PostgreSQL setup is needed. The connector reads the dev splits from
+[Dream-AI-HUST/sql_benchmarks](https://huggingface.co/datasets/Dream-AI-HUST/sql_benchmarks/tree/875719426f36fcd418c589dac3b610f92506532e)
+using HTTP range requests. It caches the split metadata and required SQLite
+files under `~/.cache/stackatlas/<revision>/<suite>` (override with
+`--cache-dir`). A populated cache works offline. Omit `--limit` for all cases;
+allow about 2 GB of disk for both dev splits. Delete a cached file to refresh it.
+
+```python
+from pathlib import Path
+from evals.sql_benchmarks import execute, prepare
+
+cases = prepare("spider", Path.home() / ".cache/stackatlas", limit=10)
+for case in cases:
+    rows = execute(case.db_path, case.reference_sql)
+    print(case.id, case.db_id, len(rows))
+```
+
+Each case includes the question and any BIRD evidence. IDs are zero-based
+Spider dev positions or BIRD question IDs. Use the same case's `db_path` for
+candidate and reference queries. Each worker opens one read-only connection
+per query and closes it before taking another case. The default is four workers.
+Queries have a 10-second SQLite progress deadline and a 300,000-row limit;
+override via `execute(..., timeout=..., max_rows=...)`. Failures raise
+`sqlite3.Error` rather than returning partial results. Invalid UTF-8 text is
+returned as bytes. These limits are not a sandbox or a hard memory cap.
