@@ -75,9 +75,10 @@ def test_reject_unsafe_id(tmp_path):
 def test_read_only_and_bounded(tmp_path):
     path = _database(tmp_path / "a #1.sqlite", 1)
     for sql in ("DELETE FROM items", "ATTACH ':memory:' AS other", "PRAGMA query_only=OFF",
-                "SELECT 1; SELECT 2"):
+                "SELECT 1; SELECT 2", "-- comment only", ""):
         with pytest.raises(sqlite3.Error):
             execute(path, sql)
+    assert execute(path, "SELECT n FROM items WHERE 0") == []
     with pytest.raises(sqlite3.DataError):
         execute(path, "SELECT 1 UNION ALL SELECT 2", max_rows=1)
     with pytest.raises(sqlite3.OperationalError, match="interrupted"):

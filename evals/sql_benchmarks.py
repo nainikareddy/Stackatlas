@@ -102,7 +102,10 @@ def execute(db_path: Path, sql: str, *, timeout: float = 10, max_rows: int = 300
         deadline = time.monotonic() + timeout
         conn.set_progress_handler(lambda: time.monotonic() >= deadline, 1000)
         try:
-            rows = conn.execute(sql).fetchmany(max_rows + 1)
+            cursor = conn.execute(sql)
+            if cursor.description is None:
+                raise sqlite3.ProgrammingError("expected a query returning columns")
+            rows = cursor.fetchmany(max_rows + 1)
         except sqlite3.Warning as exc:  # Python 3.10 reports multiple statements this way.
             raise sqlite3.ProgrammingError(str(exc)) from exc
         if len(rows) > max_rows:
